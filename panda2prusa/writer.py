@@ -28,7 +28,7 @@ from . import ns
 from .paint import transform_states, used_states, PaintError
 from .reader import BambuProject, Part, ROOT_MODEL
 from .settings import FILAMENTS, Warnings, translate
-from . import autobrim
+from . import autobrim, colormix
 from .transform import Transform
 
 # Attributes to strip from triangles (production + bambu extensions).
@@ -57,6 +57,7 @@ class WriteStats:
     painted_triangles: int = 0
     plates_included: Optional[list] = None
     extruder_map: Optional[dict] = None  # {bambu filament -> prusa extruder} if remapped
+    virtual_extruders: Optional[dict] = None  # {mixed bambu filament -> prusa virtual extruder}
     warnings: list = field(default_factory=list)  # what could not be converted, one line each
 
 
@@ -483,14 +484,19 @@ def write_prusa_3mf(
 
     # Renumber filament slots: an explicit map wins; otherwise compact sparse
     # slots so a K-color model lands on extruders 1..K.
+    # Mixed filaments are not mapped themselves: they become PrusaSlicer virtual
+    # extruders numbered after the tool heads their real filaments land on.
+    mixes = project.mixes
+    physical, used_mixes = colormix.split_used(_used_filaments(project, merged), mixes)
     if extruder_map is not None:
-        extruder_map = {int(k): int(v) for k, v in extruder_map.items()}
-        problems = extruder_conflicts(_used_filaments(project, merged), extruder_map)
+        extruder_map = {int(k): int(v) for k, v in extruder_map.items() if int(k) not in mixes}
+        problems = extruder_conflicts(physical, extruder_map)
         if problems:
             raise ValueError(" ".join(problems))
-        extruder_map = {k: v for k, v in extruder_map.items() if k != v} or None
     elif compact_extruders:
-        extruder_map = _compute_extruder_map(_used_filaments(project, merged))
+        extruder_map = _compute_extruder_map(physical)
+    full_map, mix_tools = colormix.assign_virtual(extruder_map or {}, physical, used_mixes)
+    extruder_map = {k: v for k, v in full_map.items() if k != v} or None
     recode = _apply_extruder_map(merged, extruder_map) if extruder_map else None
 
     # Build the small parts of the model as a tree, with a marker where the
@@ -500,7 +506,15 @@ def write_prusa_3mf(
     model.set("unit", "millimeter")
     model.set("{http://www.w3.org/XML/1998/namespace}lang", "en-US")
 
-    _add_metadata(model, project)
+    # Painting with extruders 17 and up needs MmPaintingVersion 2 (PrusaSlicer's
+    # TriangleSplittingData::minimum_required_painting_version).
+    highest = max([*full_map.values(), *physical], default=0)
+    _add_metadata(
+        model,
+        project,
+        mm_painting_version=2 if highest >= 17 else 1,
+        application=colormix.APPLICATION if used_mixes else "panda2prusa",
+    )
 
     resources = ET.SubElement(model, ns.q(ns.CORE, "resources"))
     if merged:
@@ -536,6 +550,9 @@ def write_prusa_3mf(
     heights: dict = {}
 
     warnings = Warnings()
+    for slot in used_mixes:
+        if mixes[slot].gradient:
+            warnings.add(f"Mixed filament {slot} is a gradient in Bambu Studio; it was converted as an even blend")
     model_config = _build_model_config(project, merged, id_map, extruder_map, warnings, objs, placements)
     layer_ranges = _build_layer_ranges(project, merged, id_map, extruder_map, warnings)
 
@@ -559,6 +576,11 @@ def write_prusa_3mf(
             z.writestr("Metadata/Slic3r_PE_layer_heights_profile.txt", profiles)
         if layer_ranges:
             z.writestr("Metadata/Prusa_Slicer_layer_config_ranges.xml", layer_ranges)
+        if used_mixes:
+            z.writestr(
+                colormix.FULL_SPECTRUM_JSON,
+                colormix.full_spectrum_json(mixes, used_mixes, physical, full_map, mix_tools, project.filament_colors),
+            )
         # Pass through a thumbnail if we have a plausible one.
         thumb = _pick_thumbnail(project)
         if thumb:
@@ -571,18 +593,21 @@ def write_prusa_3mf(
         painted_triangles=sum(mo.painted for mo in merged.values()),
         plates_included=plates,
         extruder_map=extruder_map,
+        virtual_extruders={slot: full_map[slot] for slot in used_mixes} or None,
         warnings=warnings.lines(),
     )
 
 
-def _add_metadata(model, project: BambuProject) -> None:
+def _add_metadata(
+    model, project: BambuProject, mm_painting_version: int = 1, application: str = "panda2prusa"
+) -> None:
     def meta(name, text):
         m = ET.SubElement(model, ns.q(ns.CORE, "metadata"))
         m.set("name", name)
         m.text = text
 
     meta("slic3rpe:Version3mf", "1")
-    meta("slic3rpe:MmPaintingVersion", "1")
+    meta("slic3rpe:MmPaintingVersion", str(mm_painting_version))
     # Carry over a title if present.
     title = ""
     for md in project.root_tree.getroot().findall(ns.q(ns.CORE, "metadata")):
@@ -590,7 +615,7 @@ def _add_metadata(model, project: BambuProject) -> None:
             title = md.text
     if title:
         meta("Title", title)
-    meta("Application", "panda2prusa")
+    meta("Application", application)
 
 
 def _cfg_meta(parent, mtype: str, mkey: str, value: str) -> None:

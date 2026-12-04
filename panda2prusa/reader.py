@@ -18,6 +18,7 @@ from typing import Optional
 import lxml.etree as ET
 
 from . import ns
+from .colormix import parse_mixes
 
 
 ROOT_MODEL = "3D/3dmodel.model"
@@ -74,6 +75,8 @@ class BambuProject:
     layer_height_profiles: dict = field(default_factory=dict)
     # Height range modifiers: root object id -> [(min_z, max_z, {setting: value})].
     layer_ranges: dict = field(default_factory=dict)
+    # Mixed filaments (Bambu color mixing): slot -> colormix.Mix.
+    mixes: dict = field(default_factory=dict)
     source: str = "bambu"
 
     def object_element(self, path: str, objectid: str):
@@ -224,6 +227,7 @@ def read_bambu_3mf(path: str) -> BambuProject:
         project_settings=project_settings,
         layer_height_profiles=layer_height_profiles,
         layer_ranges=layer_ranges,
+        mixes=parse_mixes(project_settings),
     )
 
 

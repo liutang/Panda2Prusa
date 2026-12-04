@@ -5,8 +5,14 @@ this format (Bambu forked PrusaSlicer's TriangleSelector). The hex string is a
 bitstream read nibble-by-nibble from the END of the string, bits LSB-first within
 each nibble. Node grammar::
 
-    node := split:2 ( state:2 [ext:4 if state==0b11, value ext+3]   -- leaf
+    node := split:2 ( state:2 [ext:4 if state==0b11]                -- leaf
                     | special_side:2 node{split+1} )                -- split
+
+A leaf with ``ext`` 0..13 paints state ext+3 (3..16). ``ext`` 14 is an escape for
+more extruders: 8 more bits follow and the state is 17 plus their value. This is
+how PrusaSlicer with ColorMix saves virtual extruders 17 and up (worked out from a
+project painted with virtual extruders up to 23). ``ext`` 15 is read as state 18,
+as the original format had it, but never written.
 
 State 0 is "use the volume's extruder"; state N paints extruder N. Remapping paint
 to different extruder numbers therefore requires rewriting leaf states in the
@@ -18,6 +24,11 @@ from __future__ import annotations
 
 class PaintError(ValueError):
     pass
+
+
+_ESCAPE = 14  # ext value announcing an 8-bit extended state
+_EXTENDED_BASE = 17
+MAX_STATE = _EXTENDED_BASE + 255
 
 
 def _bits_of(code: str) -> list[int]:
@@ -63,15 +74,20 @@ def _transform(code: str, map_fn) -> str:
         if split == 0:
             s = take(2)
             if s == 0b11:
-                s = take(4) + 3
+                ext = take(4)
+                s = _EXTENDED_BASE + take(8) if ext == _ESCAPE else ext + 3
             s = map_fn(s)
-            if s < 0 or s > 18:
+            if s < 0 or s > MAX_STATE:
                 raise PaintError(f"state {s} out of range for TriangleSelector encoding")
             if s <= 2:
                 emit(s, 2)
-            else:
+            elif s < _EXTENDED_BASE:
                 emit(0b11, 2)
                 emit(s - 3, 4)
+            else:
+                emit(0b11, 2)
+                emit(_ESCAPE, 4)
+                emit(s - _EXTENDED_BASE, 8)
         else:
             emit(take(2), 2)  # special side index
             for _ in range(split + 1):

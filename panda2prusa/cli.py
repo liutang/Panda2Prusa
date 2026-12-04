@@ -10,11 +10,13 @@ from .convert import (
     default_extruder_map,
     describe,
     filament_label,
+    mix_label,
     filament_noun,
     needs_mapping,
     painted_triangles,
     structure,
     used_filaments,
+    used_mixes,
 )
 
 
@@ -36,6 +38,8 @@ def _cmd_info(args) -> int:
     used = used_filaments(project)
     if used:
         print(f"Filaments used: {', '.join(filament_label(project, f) for f in used)}")
+    for m in used_mixes(project):
+        print(f"Mixed filament {mix_label(project, m)}")
     print(f"Painted triangles: {painted_triangles(project)}")
     return 0
 
@@ -111,6 +115,9 @@ def _cmd_convert(args) -> int:
     if s.extruder_map:
         remapped = ", ".join(f"{k}->{v}" for k, v in sorted(s.extruder_map.items()))
         print(f"Extruders remapped:   {remapped}")
+    if s.virtual_extruders:
+        virtual = ", ".join(f"{k}->{v}" for k, v in sorted(s.virtual_extruders.items()))
+        print(f"Virtual extruders:    {virtual} (mixed filaments, PrusaSlicer ColorMix)")
     for line in s.warnings:
         print(f"WARNING: {line}", file=sys.stderr)
     if s.objects_written == 0:

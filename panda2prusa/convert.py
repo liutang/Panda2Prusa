@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from . import ns
+from .colormix import describe_mix, split_used
 from .paint import used_states, PaintError
 from .prusa import PrusaProject, is_prusa_3mf, read_prusa_3mf, remap_prusa_3mf
 from .reader import read_bambu_3mf, BambuProject
@@ -23,13 +24,30 @@ class ConversionResult:
 
 
 def used_filaments(project) -> list[int]:
-    """Sorted 1-based filament slots a project actually uses.
+    """Sorted 1-based real filament slots a project uses: the ones to map to tool heads.
+
+    Mixed filaments are left out (see ``used_mixes``), but the filaments they blend
+    are in.
+    """
+    if isinstance(project, PrusaProject):
+        return list(project.used)
+    physical, _ = split_used(_used_slots(project), project.mixes)
+    return sorted(physical)
+
+
+def used_mixes(project) -> list[int]:
+    """Sorted slots of the mixed filaments a project uses (Bambu color mixing)."""
+    if isinstance(project, PrusaProject):
+        return []
+    return split_used(_used_slots(project), project.mixes)[1]
+
+
+def _used_slots(project: BambuProject) -> set[int]:
+    """Every filament slot a Bambu project uses, mixed ones included.
 
     Union of object/part extruder assignments and every state referenced by
     paint data. Bambu leaves unassigned objects on filament 1.
     """
-    if isinstance(project, PrusaProject):
-        return list(project.used)
     used: set[int] = set()
     for so in project.settings_objects.values():
         for ext in [so.extruder, *(p.extruder for p in so.parts)]:
@@ -52,7 +70,7 @@ def used_filaments(project) -> list[int]:
     used.discard(0)
     if not used and (project.build_items or codes):
         used.add(1)  # something is printed and it defaults to filament 1
-    return sorted(used)
+    return used
 
 
 def suggest_extruder_map(used: list[int]) -> dict[int, int]:
@@ -113,6 +131,13 @@ def filament_label(project, slot: int) -> str:
     if 0 < slot <= len(project.filament_colors):
         bits.append(project.filament_colors[slot - 1])
     return f"{slot} ({' '.join(bits)})" if bits else str(slot)
+
+
+def mix_label(project, slot: int) -> str:
+    """Describe a mixed filament, e.g. '5 (#221745 = 1 20% + 2 15% + 3 65%)'."""
+    color = filament_label(project, slot).partition(" (")[2].rstrip(")")
+    blend = describe_mix(project.mixes[slot])
+    return f"{slot} ({color + ' = ' if color else ''}{blend})"
 
 
 def convert_file(

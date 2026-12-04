@@ -224,3 +224,32 @@ def test_paint_decodes_under_prusa_grammar(painted_sample, tmp_path):
     painted_states = states - {0}
     assert painted_states, "paint decodes but selects no non-base filament"
     assert all(0 < s <= 16 for s in painted_states)
+
+
+# Saved by PrusaSlicer 2.9.7-extended (ColorMix) from a benchy painted with virtual
+# extruders: state 17 and up is ext 14 followed by 8 more bits.
+EXTENDED_SAMPLES = {
+    "00EC": {17},
+    "03EC": {20},
+    "04EC": {21},
+    "06EC": {23},
+    "DC": {16},
+    "6C03EC03EC6": {9, 20},
+    "7C04EC7C7C67C04EC04ECA27C04EC7C7C67C04EC04ECA604EC7C7C27C7CAA": {10, 21},
+}
+
+
+def test_extended_states_decode():
+    for code, states in EXTENDED_SAMPLES.items():
+        assert used_states(code) == states, code
+
+
+def test_extended_states_round_trip():
+    for code in EXTENDED_SAMPLES:
+        assert transform_states(code, {}) == code
+
+
+def test_states_from_17_are_written_extended():
+    assert transform_states("6C", {9: 17}) == "00EC"
+    assert transform_states("6C", {9: 23}) == "06EC"
+    assert transform_states("00EC", {17: 16}) == "DC"

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Bambu Studio mixed filaments (color mixing) become PrusaSlicer ColorMix virtual
+  extruders, written to `Metadata/Prusa_Slicer_full_spectrum.json`. Only the real
+  filaments are mapped to tool heads; each mixed filament in use is numbered after
+  tool 8 (the most a Prusa printer has) and blends the tool heads its filaments are
+  on, with Bambu's ratios. Before, every mixed filament was treated as a filament of its own. A gradient
+  mix is converted as an even blend, with a warning. Open the result with File → Open
+  Project: PrusaSlicer's Import merges the virtual extruders into the last tool.
+  Such a project names its producer `PrusaSlicer-2.9.7+panda2prusa`, because
+  PrusaSlicer 2.9.7-extended drops the virtual extruders of a project without print
+  settings that another program made.
+- Painting with extruder 17 and up is read and written the way PrusaSlicer with ColorMix
+  saves it (an escape code and 8 more bits). Before, extruder 17 was written in a way
+  that crashed PrusaSlicer, and higher numbers could not be written at all.
 - Modifiers, negative parts, support blockers and support enforcers keep their type.
   Before, every part was written as a printed part, so a support blocker printed as a
   solid block.

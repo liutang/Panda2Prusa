@@ -75,6 +75,17 @@
     box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
   }
   .tools li.off-printer::before { color: var(--err); }
+  .mixes { list-style: none; margin: 0; padding: 0; }
+  .mixes li {
+    display: flex; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 6px;
+    padding: 0 12px 0 0; border: 1px solid var(--border); border-radius: 8px;
+  }
+  .mixes .vid {
+    flex: 0 0 44px; align-self: stretch; display: grid; place-items: center;
+    font-weight: 600; font-size: 13px; color: var(--muted); border-right: 1px solid var(--border);
+  }
+  .mixes .fil-meta { margin-left: 0; display: block; }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
   .grip { color: var(--muted); font-size: 18px; line-height: 1; }
   .fil-name { font-weight: 600; }
   .fil-meta { color: var(--muted); font-size: 13px; margin-left: 8px; }
@@ -143,6 +154,13 @@
         <button type="button" class="secondary" id="map-reset">Reset</button>
       </div>
       <p class="hint warn" id="map-warn" hidden></p>
+      <div id="mix-section" hidden>
+        <h3>Mixed colors</h3>
+        <p class="hint" style="margin:0 0 12px">Bambu mixed filaments become PrusaSlicer ColorMix
+          virtual extruders, numbered after the printer's 8 tool heads. Each blends the tool heads the
+          filaments above are on. Open the result with File → Open Project; Import drops the blends.</p>
+        <ul class="mixes" id="mixes" aria-label="Virtual extruders"></ul>
+      </div>
       <div class="sr-only" id="map-live" aria-live="polite"></div>
       <p class="hint">PrusaSlicer only shows multiple colors under a printer profile with multiple
         extruders/tools (MMU3, XL 2T/5T…).</p>
@@ -303,10 +321,34 @@ function refreshTools() {
     li.setAttribute("aria-label", `${filamentLabel(li.fil)}, on tool ${i + 1}. Arrow keys move it.`);
     if (i >= maxTools) off++;
   });
+  renderMixes();
   const warn = $("map-warn");
   const limit = info.tools ? `This project's printer has ${maxTools} tool heads` : `Prusa printers have at most ${maxTools} tool heads`;
   warn.textContent = off ? `${limit}; move filaments up from T${maxTools + 1} and beyond.` : "";
   warn.hidden = !off;
+}
+
+// Mixed filaments follow the tool heads: virtual extruders numbered after the
+// printer's tool heads (or the last one in use, if higher), blending the tool heads
+// their filaments are on.
+function renderMixes() {
+  const mixes = info.mixes || [];
+  $("mix-section").hidden = !mixes.length;
+  if (!mixes.length) return;
+  const map = toolMap();
+  const last = Math.max(MAX_TOOLS, ...Object.values(map));
+  $("mixes").replaceChildren(...mixes.map((mix, i) => {
+    const sw = el("span", { className: "sw" });
+    if (mix.color) sw.style.background = mix.color;
+    const blend = [...mix.components]
+      .sort((a, b) => map[a.slot] - map[b.slot])
+      .map(c => `T${map[c.slot]} ${Math.round(c.ratio * 100)}%`).join(" + ");
+    const id = last + i + 1;
+    return el("li", { ariaLabel: `Bambu mixed filament ${mix.slot} becomes virtual extruder ${id}: ${blend}` },
+      el("span", { className: "vid", textContent: `V${id}` }), sw,
+      el("span", {}, el("span", { className: "fil-name", textContent: `Bambu mixed filament ${mix.slot}` }),
+        el("span", { className: "fil-meta", textContent: blend })));
+  }));
 }
 
 function announce(li) {
@@ -399,6 +441,8 @@ $("convert").addEventListener("click", async () => {
       `${stats.build_items_written} build items, ${(stats.painted_triangles || 0).toLocaleString()} painted triangles.`;
     if (stats.extruder_map && Object.keys(stats.extruder_map).length)
       text += " Tools: " + Object.entries(stats.extruder_map).map(([k, v]) => `${k}→${v}`).join(", ") + ".";
+    if (stats.virtual_extruders && Object.keys(stats.virtual_extruders).length)
+      text += " Virtual extruders: " + Object.entries(stats.virtual_extruders).map(([k, v]) => `${k}→${v}`).join(", ") + ".";
     res.replaceChildren(text, el("br"), "Download didn't start? ", a);
     if (stats.warnings && stats.warnings.length)
       res.append(el("p", { textContent: "Warnings:" }),

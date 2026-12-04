@@ -31,10 +31,12 @@ from .convert import (
     describe,
     extruder_conflicts,
     filament_label,
+    mix_label,
     filament_noun,
     needs_mapping,
     output_suffix,
     used_filaments,
+    used_mixes,
 )
 
 
@@ -107,6 +109,8 @@ class App:
             used = used_filaments(project)
             if used:
                 self._log(f"  filaments: {', '.join(filament_label(project, f) for f in used)}")
+            for m in used_mixes(project):
+                self._log(f"  mixed filament {mix_label(project, m)}")
         except Exception as exc:
             self._log(f"  could not inspect: {exc}")
         if not self.output_var.get():
@@ -215,6 +219,10 @@ class App:
             if s.extruder_map:
                 remap = "  Extruders remapped: " + ", ".join(
                     f"{k}→{v}" for k, v in sorted(s.extruder_map.items())
+                )
+            if s.virtual_extruders:
+                remap += "  Virtual extruders: " + ", ".join(
+                    f"{k}→{v}" for k, v in sorted(s.virtual_extruders.items())
                 )
             self.master.after(0, lambda: self._log(
                 f"Done. {s.objects_written} objects, {s.volumes_written} volumes, "

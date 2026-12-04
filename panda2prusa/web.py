@@ -36,6 +36,7 @@ from .convert import (
     painted_triangles,
     structure,
     used_filaments,
+    used_mixes,
 )
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -185,6 +186,13 @@ def _summarize(filename: Optional[str], project) -> dict:
         "build_items": build_items,
         "plates": [{"id": p, "objects": counts.get(p, 0)} for p in project.plate_ids],
         "filaments": [_slot_info(project, f) for f in used_filaments(project)],
+        # Mixed filaments: they follow the real ones as PrusaSlicer virtual extruders.
+        "mixes": [
+            {**_slot_info(project, m), "components": [
+                {"slot": c, "ratio": round(r, 4)} for c, r in project.mixes[m].components
+            ]}
+            for m in used_mixes(project)
+        ],
         "suggested_map": {str(k): v for k, v in default_extruder_map(project).items()},
         # Tool heads in a Prusa project's printer profile; unknown for Bambu input.
         "tools": getattr(project, "extruder_count", None),
@@ -217,8 +225,9 @@ def convert(
         raise HTTPException(500, f"Conversion failed: {exc}")
 
     stats = asdict(result.stats)
-    if stats.get("extruder_map"):
-        stats["extruder_map"] = {str(k): v for k, v in stats["extruder_map"].items()}
+    for key in ("extruder_map", "virtual_extruders"):
+        if stats.get(key):
+            stats[key] = {str(k): v for k, v in stats[key].items()}
     if result.stats.objects_written == 0:
         _rmtree(workdir)
         raise HTTPException(422, "No objects were written — check the plate selection.")

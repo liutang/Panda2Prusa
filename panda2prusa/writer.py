@@ -459,7 +459,9 @@ def write_prusa_3mf(
     plates: Optional[list] = None,
     extruder_map: Optional[dict] = None,
     compact_extruders: bool = True,
+    tools: Optional[int] = None,
 ) -> WriteStats:
+    """``tools`` is the printer's tool head count; virtual extruders follow it."""
     objs, src_path = _collect_objects(project)
 
     # Which build items (and thus root objects) to include, filtered by plate.
@@ -495,7 +497,9 @@ def write_prusa_3mf(
             raise ValueError(" ".join(problems))
     elif compact_extruders:
         extruder_map = _compute_extruder_map(physical)
-    full_map, mix_tools = colormix.assign_virtual(extruder_map or {}, physical, used_mixes)
+    full_map, mix_tools = colormix.assign_virtual(
+        extruder_map or {}, physical, used_mixes, tools or colormix.PRINTER_TOOLS
+    )
     extruder_map = {k: v for k, v in full_map.items() if k != v} or None
     recode = _apply_extruder_map(merged, extruder_map) if extruder_map else None
 

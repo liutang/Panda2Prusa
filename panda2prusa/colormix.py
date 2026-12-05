@@ -26,9 +26,13 @@ FULL_SPECTRUM_JSON = "Metadata/Prusa_Slicer_full_spectrum.json"
 MAX_EXTRUDER = 32
 
 # Virtual extruders are numbered after the printer's physical tools; PrusaSlicer reads
-# an id within the printer's tool count as that physical tool. Prusa printers have at
-# most 8 tool heads (CORE One INDX 8T), so numbering after 8 fits every printer.
+# an id within the printer's tool count as that physical tool. Without a tool count,
+# number after 8, the most a Prusa printer has (CORE One INDX 8T).
 PRINTER_TOOLS = 8
+
+# Tool head counts of Prusa printers: single tool, XL 2T, CORE One INDX 4T, MMU3 or
+# XL 5T, CORE One INDX 8T.
+TOOL_COUNTS = (1, 2, 4, 5, 8)
 
 _SPACER_COLOR = "#808080"  # a tool head no filament is mapped to
 
@@ -101,17 +105,19 @@ def split_used(used, mixes: dict) -> tuple[set, list]:
     return physical, used_mixes
 
 
-def assign_virtual(physical_map: dict, physical: set, used_mixes: list) -> tuple[dict, int]:
+def assign_virtual(
+    physical_map: dict, physical: set, used_mixes: list, printer_tools: int = PRINTER_TOOLS
+) -> tuple[dict, int]:
     """Number the mixed filaments after the printer's tool heads.
 
-    That is after tool 8, or after the highest tool head a real filament uses if
-    that is higher. Returns the full {slot: extruder} map (real filaments mapped
+    That is after tool ``printer_tools``, or after the highest tool head a real
+    filament uses if that is higher. Returns the full {slot: extruder} map (real filaments mapped
     through ``physical_map``, unmapped ones keeping their number) and the number of
     physical tools the virtual extruders follow.
     """
     full = {s: e for s, e in physical_map.items() if s not in used_mixes}
     full.update({s: physical_map.get(s, s) for s in physical})
-    tools = max([PRINTER_TOOLS, *(full[s] for s in physical)])
+    tools = max([printer_tools, *(full[s] for s in physical)])
     for i, slot in enumerate(used_mixes, start=1):
         full[slot] = tools + i
     if used_mixes and tools + len(used_mixes) > MAX_EXTRUDER:

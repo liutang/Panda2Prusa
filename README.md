@@ -132,6 +132,7 @@ python -m panda2prusa input.3mf output.3mf --plate 1 # convert only plate 1
 python -m panda2prusa --info input.3mf               # inspect a 3mf without converting
 python -m panda2prusa input.3mf output.3mf --map 3=2 # Bambu filament 3 -> Prusa extruder 2
 python -m panda2prusa input.3mf output.3mf --keep-extruders  # no renumbering, no prompt
+python -m panda2prusa input.3mf output.3mf --tools 5      # printer has 5 tool heads (1, 2, 4, 5 or 8)
 ```
 
 Run interactively and the CLI shows the filaments the file uses (with their colors) and

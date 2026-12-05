@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from . import __version__
+from .colormix import TOOL_COUNTS
 from .convert import (
     convert_file,
     default_extruder_map,
@@ -137,6 +138,17 @@ def _parse_mapping(mode: str, mapping: str) -> Optional[dict]:
     return result
 
 
+def _parse_tools(text: str) -> Optional[int]:
+    """The printer's tool head count, or None (the converter's default) when not given."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    if not text.isdigit() or int(text) not in TOOL_COUNTS:
+        counts = ", ".join(str(t) for t in TOOL_COUNTS)
+        raise HTTPException(400, f"Tool heads must be one of {counts}.")
+    return int(text)
+
+
 def _output_name(filename: Optional[str], source: str = "bambu") -> str:
     base = os.path.splitext(os.path.basename(filename or "model.3mf"))[0] or "model"
     return f"{base}{output_suffix(source)}.3mf"
@@ -206,9 +218,11 @@ def convert(
     plates: str = Form("all"),
     mapping_mode: str = Form("auto"),
     mapping: str = Form(""),
+    tools: str = Form(""),
 ) -> Response:
     plate_list = _parse_plates(plates)
     extruder_map = _parse_mapping(mapping_mode, mapping)
+    tool_count = _parse_tools(tools)
 
     workdir = tempfile.mkdtemp(prefix="p2p-")
     cleanup = BackgroundTask(_rmtree, workdir)
@@ -216,7 +230,7 @@ def convert(
         inp = _save_upload(file, workdir)
         out = os.path.join(workdir, "output.3mf")
         with _heavy_work(), _input_errors():
-            result = convert_file(inp, out, plates=plate_list, extruder_map=extruder_map)
+            result = convert_file(inp, out, plates=plate_list, extruder_map=extruder_map, tools=tool_count)
     except HTTPException:
         _rmtree(workdir)
         raise

@@ -7,7 +7,7 @@ import lxml.etree as ET
 import pytest
 
 from panda2prusa.colormix import FULL_SPECTRUM_JSON, parse_mixes
-from panda2prusa.convert import convert_file, describe, used_filaments, used_mixes
+from panda2prusa.convert import convert_file, describe, too_few_tools, used_filaments, used_mixes
 from panda2prusa.paint import used_states
 
 C = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
@@ -181,3 +181,32 @@ def test_too_many_extruders_is_an_error(tmp_path):
     _make_sample(src)
     with pytest.raises(ValueError, match="up to 32"):
         convert_file(str(src), str(out), extruder_map={1: 1, 2: 2, 3: 32})
+
+
+def test_mixes_follow_the_printers_tool_count(tmp_path):
+    src, out = tmp_path / "in.3mf", tmp_path / "out.3mf"
+    _make_sample(src)
+    stats = convert_file(str(src), str(out), tools=4).stats
+    spectrum, paint, _ = _output(out)
+    assert stats.virtual_extruders == {5: 5}  # after the 4 tool heads of an INDX 4T
+    assert paint == {5}
+    assert [p["id"] for p in spectrum["physical_extruders"]] == [1, 2, 3, 4]
+    assert spectrum["virtual_extruders"][0]["id"] == 5
+
+
+def test_mixes_follow_a_filament_past_the_tool_count(tmp_path):
+    src, out = tmp_path / "in.3mf", tmp_path / "out.3mf"
+    _make_sample(src)
+    stats = convert_file(str(src), str(out), extruder_map={1: 1, 2: 2, 3: 5}, tools=4).stats
+    assert stats.virtual_extruders == {5: 6}
+
+
+def test_too_few_tools_warning(tmp_path):
+    src = tmp_path / "in.3mf"
+    _make_sample(src)
+    project = describe(str(src))  # filaments 1, 2 and 3
+    assert too_few_tools(project, 4) is None
+    assert too_few_tools(project, 1) == (
+        "This file uses 3 filaments, but your printer has 1 tool head. "
+        "Filaments on tool heads past T1 won't print."
+    )

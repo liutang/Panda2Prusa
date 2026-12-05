@@ -48,6 +48,10 @@
     border: 1px solid var(--border); border-radius: 999px; cursor: pointer; user-select: none;
   }
   .chip input { margin: 0; accent-color: var(--accent); }
+  .chip:has(input:checked) { border-color: var(--accent); }
+  .chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #printer-card { padding: 14px 20px; }
+  #printer-card h2 { margin-bottom: 10px; }
   .muted { color: var(--muted); }
   .sw {
     display: inline-block; width: 20px; height: 20px; border-radius: 5px;
@@ -122,6 +126,22 @@
       tool heads of a PrusaSlicer <code>.3mf</code>.</p>
   </header>
 
+  <div class="card" id="printer-card">
+    <h2 id="tool-count-label">Tool heads on your printer</h2>
+    <div class="chips" id="tool-count" role="radiogroup" aria-labelledby="tool-count-label">
+      <label class="chip"><input type="radio" name="tool-count" value="1">1
+        <span class="muted">· single tool</span></label>
+      <label class="chip"><input type="radio" name="tool-count" value="2">2
+        <span class="muted">· XL 2T</span></label>
+      <label class="chip"><input type="radio" name="tool-count" value="4">4
+        <span class="muted">· INDX 4T</span></label>
+      <label class="chip"><input type="radio" name="tool-count" value="5">5
+        <span class="muted">· MMU3, XL 5T</span></label>
+      <label class="chip"><input type="radio" name="tool-count" value="8">8
+        <span class="muted">· INDX 8T</span></label>
+    </div>
+  </div>
+
   <label id="drop" class="card" for="file">
     <strong id="drop-title">Drop a .3mf file here</strong>
     <span id="drop-sub">or click to choose one</span>
@@ -130,6 +150,8 @@
   <div id="load-msg" class="msg err" hidden></div>
 
   <section id="details" hidden>
+    <div id="count-warn" class="msg err" role="status" hidden></div>
+
     <div class="card">
       <h2>Project</h2>
       <dl id="summary"></dl>
@@ -157,7 +179,7 @@
       <div id="mix-section" hidden>
         <h3>Mixed colors</h3>
         <p class="hint" style="margin:0 0 12px">Bambu mixed filaments become PrusaSlicer ColorMix
-          virtual extruders, numbered after the printer's 8 tool heads. Each blends the tool heads the
+          virtual extruders, numbered after the printer's <span id="mix-tools">8</span> tool heads. Each blends the tool heads the
           filaments above are on. Open the result with File → Open Project; Import drops the blends.</p>
         <ul class="mixes" id="mixes" aria-label="Virtual extruders"></ul>
       </div>
@@ -250,7 +272,7 @@ function render() {
   const single = info.filaments.length < 2 && (info.filaments.length === 0 || (!prusa && info.filaments[0].slot === 1));
   $("map-card").hidden = single;
   $("map-prusa").hidden = !prusa;
-  maxTools = info.tools || MAX_TOOLS;
+  maxTools = info.tools || toolCount;
   $("convert").textContent = actionLabel();
   layoutTools(info.suggested_map);
   $("details").hidden = false;
@@ -260,8 +282,28 @@ function render() {
 // The list is the mapping: the Nth row is tool head N. Filaments are draggable
 // rows; empty rows are spacer tool heads. Prusa printers top out at 8 tools; a
 // Prusa project brings its own tool count from its printer profile.
-const MAX_TOOLS = 8;
-let maxTools = MAX_TOOLS;
+const TOOL_COUNTS = [1, 2, 4, 5, 8];
+const TOOL_COUNT_KEY = "panda2prusa.toolCount";
+let toolCount = savedToolCount();
+let maxTools = toolCount;
+
+// The tool head count picked on an earlier visit (8 if none, or storage is off).
+function savedToolCount() {
+  let saved = null;
+  try { saved = Number(localStorage.getItem(TOOL_COUNT_KEY)); } catch {}
+  return TOOL_COUNTS.includes(saved) ? saved : 8;
+}
+
+for (const radio of document.querySelectorAll("#tool-count input")) {
+  radio.checked = Number(radio.value) === toolCount;
+  radio.addEventListener("change", () => {
+    toolCount = Number(radio.value);
+    try { localStorage.setItem(TOOL_COUNT_KEY, String(toolCount)); } catch {}
+    if (!info) return;
+    maxTools = info.tools || toolCount;
+    layoutTools(toolMap());
+  });
+}
 const tools = $("tools");
 
 function actionLabel() {
@@ -323,9 +365,23 @@ function refreshTools() {
   });
   renderMixes();
   const warn = $("map-warn");
-  const limit = info.tools ? `This project's printer has ${maxTools} tool heads` : `Prusa printers have at most ${maxTools} tool heads`;
+  const heads = maxTools === 1 ? "1 tool head" : `${maxTools} tool heads`;
+  const limit = info.tools ? `This project's printer has ${heads}` : `Your printer has ${heads}`;
   warn.textContent = off ? `${limit}; move filaments up from T${maxTools + 1} and beyond.` : "";
   warn.hidden = !off;
+  renderCountWarning();
+}
+
+// Warn up front when the file needs more filaments than the printer has tool heads.
+function renderCountWarning() {
+  const count = info.filaments.length, warn = $("count-warn");
+  const heads = maxTools === 1 ? "1 tool head" : `${maxTools} tool heads`;
+  const whose = info.tools ? "this project's printer has" : "your printer has";
+  warn.textContent = count > maxTools
+    ? `This file uses ${count} filaments, but ${whose} ${heads}. Filaments past T${maxTools} won't print; ` +
+      "merge colors in the slicer or pick a printer with more tool heads."
+    : "";
+  warn.hidden = count <= maxTools;
 }
 
 // Mixed filaments follow the tool heads: virtual extruders numbered after the
@@ -336,7 +392,8 @@ function renderMixes() {
   $("mix-section").hidden = !mixes.length;
   if (!mixes.length) return;
   const map = toolMap();
-  const last = Math.max(MAX_TOOLS, ...Object.values(map));
+  const last = Math.max(maxTools, ...Object.values(map));
+  $("mix-tools").textContent = maxTools;
   $("mixes").replaceChildren(...mixes.map((mix, i) => {
     const sw = el("span", { className: "sw" });
     if (mix.color) sw.style.background = mix.color;
@@ -425,6 +482,7 @@ $("convert").addEventListener("click", async () => {
     fd.append("mapping_mode", "custom");
     fd.append("mapping", JSON.stringify(toolMap()));
   }
+  if (info.source !== "prusa") fd.append("tools", String(toolCount));
 
   const btn = $("convert");
   btn.disabled = true; btn.textContent = "Converting…";

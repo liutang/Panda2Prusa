@@ -106,6 +106,8 @@ def test_convert_single_plate_keep(client, sample):
         ({"mapping_mode": "custom", "mapping": '{"1": 0}'}, 400),
         ({"mapping_mode": "custom", "mapping": "nope"}, 400),
         ({"mapping_mode": "bogus"}, 400),
+        ({"tools": "3"}, 400),
+        ({"tools": "eight"}, 400),
     ],
 )
 def test_convert_rejects_bad_options(client, sample, form, status):
@@ -180,3 +182,14 @@ def test_remap_prusa(client, prusa_sample):
     r = _post(client, "/api/convert", prusa_sample, mapping_mode="custom", mapping='{"1": 9}')
     assert r.status_code == 400
     assert "4 tool(s)" in r.json()["error"]
+
+
+def test_convert_with_tool_count(client, tmp_path):
+    from test_colormix import _make_sample as make_mixed
+
+    path = tmp_path / "mixed.3mf"
+    make_mixed(path)
+    r = _post(client, "/api/convert", path.read_bytes(), tools="5")
+    assert r.status_code == 200, r.text
+    stats = json.loads(r.headers["X-Panda2Prusa-Stats"])
+    assert stats["virtual_extruders"] == {"5": 6}  # after the 5 tool heads

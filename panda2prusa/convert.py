@@ -133,6 +133,18 @@ def filament_label(project, slot: int) -> str:
     return f"{slot} ({' '.join(bits)})" if bits else str(slot)
 
 
+def too_few_tools(project, tools: int) -> Optional[str]:
+    """A warning when the project needs more filaments than the printer has tool heads."""
+    count = len(used_filaments(project))
+    if count <= tools:
+        return None
+    heads = "1 tool head" if tools == 1 else f"{tools} tool heads"
+    return (
+        f"This file uses {count} filaments, but your printer has {heads}. "
+        f"Filaments on tool heads past T{tools} won't print."
+    )
+
+
 def mix_label(project, slot: int) -> str:
     """Describe a mixed filament, e.g. '5 (#221745 = 1 20% + 2 15% + 3 65%)'."""
     color = filament_label(project, slot).partition(" (")[2].rstrip(")")
@@ -146,6 +158,7 @@ def convert_file(
     plates: Optional[list] = None,
     extruder_map: Optional[dict] = None,
     compact_extruders: bool = True,
+    tools: Optional[int] = None,
 ) -> ConversionResult:
     """Convert a Bambu/Orca .3mf at ``input_path`` to a Prusa .3mf at ``output_path``.
 
@@ -153,6 +166,8 @@ def convert_file(
     ``extruder_map`` explicitly maps Bambu filament slots to Prusa extruders
     (``{}`` keeps the original numbering); when None and ``compact_extruders`` is
     true, sparse slots are compacted to sequential extruders automatically.
+    ``tools`` is the printer's tool head count: mixed filaments become virtual
+    extruders numbered after it (after 8 when None).
 
     A PrusaSlicer .3mf is accepted too: it is copied with its tools remapped by
     ``extruder_map`` (filament settings follow), and is never compacted or split by
@@ -176,6 +191,7 @@ def convert_file(
         plates=plates,
         extruder_map=extruder_map,
         compact_extruders=compact_extruders,
+        tools=tools,
     )
     return ConversionResult(
         input_path=input_path,

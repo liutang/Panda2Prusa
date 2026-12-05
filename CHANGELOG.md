@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pick your printer's tool head count (1, 2, 4, 5 or 8) above the upload box in the web
+  app, or with `--tools` on the command line. The web app remembers the choice between
+  visits and warns when a file uses more filaments than the printer has tool heads.
+  Mixed filaments become virtual extruders numbered after that count instead of always
+  after 8.
 - Bambu Studio mixed filaments (color mixing) become PrusaSlicer ColorMix virtual
   extruders, written to `Metadata/Prusa_Slicer_full_spectrum.json`. Only the real
   filaments are mapped to tool heads; each mixed filament in use is numbered after

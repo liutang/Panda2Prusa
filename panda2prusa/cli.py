@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .colormix import TOOL_COUNTS
 from .convert import (
     convert_file,
     default_extruder_map,
@@ -17,6 +18,7 @@ from .convert import (
     structure,
     used_filaments,
     used_mixes,
+    too_few_tools,
 )
 
 
@@ -83,6 +85,12 @@ def _prompt_extruder_map(project) -> dict | None:
     return _parse_map(resp)
 
 
+def _warn_too_few_tools(project, tools: int) -> None:
+    message = too_few_tools(project, tools)
+    if message:
+        print(f"WARNING: {message}", file=sys.stderr)
+
+
 def _cmd_convert(args) -> int:
     plates = None
     if args.plate:
@@ -98,8 +106,10 @@ def _cmd_convert(args) -> int:
     elif sys.stdin.isatty() and sys.stdout.isatty():
         extruder_map = _prompt_extruder_map(describe(args.input))
 
+    if args.tools:
+        _warn_too_few_tools(describe(args.input), args.tools)
     result = convert_file(
-        args.input, args.output, plates=plates, extruder_map=extruder_map
+        args.input, args.output, plates=plates, extruder_map=extruder_map, tools=args.tools
     )
     s = result.stats
     print(f"Converted: {args.input}")
@@ -148,6 +158,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "map filament slots to Prusa extruders, e.g. --map 3=2 or --map 1=2,3=1 "
             "(for a PrusaSlicer input the filament settings move with them)"
+        ),
+    )
+    p.add_argument(
+        "--tools",
+        type=int,
+        choices=TOOL_COUNTS,
+        help=(
+            "tool heads on your printer; mixed filaments become virtual extruders "
+            "numbered after them (default 8)"
         ),
     )
     p.add_argument(

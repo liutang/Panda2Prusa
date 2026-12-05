@@ -38,13 +38,31 @@ This is a ground-up rewrite of the approach in
 [raistlinJ/3mf_bambu2prusa](https://github.com/raistlinJ/3mf_bambu2prusa), fixing its core
 limitations (hardcoded transform, ignored component structure, regex-based XML surgery).
 
-## Why the rewrite
+## Why the fork
 
-The original tool stamped **every** object with a single hardcoded transform copied from one
-specific model (a ~0.8× scale at a fixed bed position), ignored Bambu's component/assembly
-structure entirely, and rebuilt models with fragile string substitution. Any file other than the
-author's sample came out mis-scaled and mis-placed, with multi-object plates collapsing on top of
-each other. This version reads the real structure with a namespace-aware XML parser and preserves it.
+Compared to the original [CupsOhJoe/Panda2Prusa](https://github.com/CupsOhJoe/Panda2Prusa),
+this fork adds:
+
+1. **Hosted web app:** you can run it as a Docker web app.
+2. **Lower memory use and faster conversion of large files**
+   - Geometry is streamed straight into the output file. A 36 MB painted project peaks at
+     about 3.5 GB of memory instead of about 8 GB, and converts about 3× faster.
+   - The web app runs one conversion at a time and hands memory back afterwards.
+3. **Reorder tool heads:** move filaments to any tool head, with unused heads left empty as
+   spacers.
+   - This also works on existing PrusaSlicer `.3mf` files. Each filament's preset, color,
+     temperatures and purge volumes move with it to the new tool head.
+4. **Your Bambu color mixes come along for the ride.** Mixed filaments become PrusaSlicer
+   ColorMix virtual extruders with the same blend ratios. That opens the door to the whole
+   catalog of full spectrum prints, ready to print on your Prusa.
+5. **More of the project carries over**
+   - Part types are kept: modifiers, negative parts, support blockers and enforcers.
+   - Object and part settings are converted.
+   - The automatic brim width is calculated with OrcaSlicer's formula.
+   - Variable layer height and height range modifiers are converted.
+   - Settings that can't be converted are listed as warnings.
+
+   Some of these have also been implemented in upstream.
 
 ## Remapping a PrusaSlicer project
 
